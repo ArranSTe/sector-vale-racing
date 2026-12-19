@@ -10,8 +10,9 @@ The existing Vercel project supplies `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISH
 
 ## Registration
 
-Pre-registration creates a driver profile and records category preference for league review. It does not reserve a grid place or confirm race entry. Driver approval, championship membership and session attendance remain separate existing workflows.
+Registration creates an active driver profile immediately and records category preference. It does not reserve a grid place or confirm race entry. Championship membership and session attendance remain separate workflows. Staff can restrict or restore driver access for moderation; there is no approval queue.
 
-The redesign makes no database migrations or changes to authentication, roles, registration requests, race management or policy storage. The public brand name is Sector Vale Racing; historical league settings and user data remain intact.
+The automatic driver activation migration changes the profile default and converts legacy pending profiles to active, preserving existing restricted accounts and staff permissions. The signed-in navigation includes one dashboard per joined championship. The driver dashboard summarises the highest overall championship position and the next joined session. The public brand name is Sector Vale Racing.
 
-Original racing-image attribution is retained on the Image credits page. SVR brand assets are in public/branding. Original deployment source did not include the test suite referenced by its package script.
+Original racing-image attribution is retained on the Image credits page. SVR brand assets are in public/branding. Run dashboard selector and rendering tests with `npm test`.
+
