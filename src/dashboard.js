@@ -55,3 +55,56 @@ export function groupPenalties(rows) {
   }
   return [...groups.values()];
 }
+
+// Use both sources of published race data so a missing or stale summary RPC
+// cannot hide a driver's result. Never infer a finishing position from a
+// sanction or from another driver's score.
+export function reconcileDriverStats({championships, entries, sessions, ownResults, standingsByChampionship, summaryRows, driverId, ownResultsFailed=false, summaryFailed=false}) {
+  const published = new Set(championships.filter(c=>c.published).map(c=>c.id));
+  const finished = new Map(sessions.filter(s=>s.status==='finished'&&published.has(s.championship_id)).map(s=>[s.id,s.championship_id]));
+  const relevant = new Set(entries.filter(e=>e.driver_id===driverId&&published.has(e.championship_id)).map(e=>e.championship_id));
+  const personal = ownResults.filter(r=>r.driver_id===driverId&&finished.has(r.session_id));
+  personal.forEach(r=>relevant.add(finished.get(r.session_id)));
+  summaryRows.filter(s=>published.has(s.championship_id)).forEach(s=>relevant.add(s.championship_id));
+  return [...relevant].map(id=>{
+    const summary=summaryRows.find(s=>s.championship_id===id);
+    const races=personal.filter(r=>finished.get(r.session_id)===id);
+    const row=standingsByChampionship.get(id)?.find(s=>s.driver_id===driverId);
+    const best=races.filter(r=>!r.disqualified&&Number(r.position)>0).map(r=>Number(r.position));
+    const points=races.reduce((sum,r)=>sum+(r.disqualified?0:Number(r.points||0)),0);
+    // The database summary is authoritative if more results were found than
+    // the bounded personal-results query returned.
+    const useSummary=summary&&(ownResultsFailed||Number(summary.result_count)>races.length);
+    return {championship_id:id,
+      position:row?.position??summary?.position??null,
+      points:useSummary?Number(summary.points):ownResultsFailed?(row?Number(row.points):summaryFailed?null:0):points,
+      best_finish:useSummary?summary.best_finish:best.length?Math.min(...best):null,
+      result_count:useSummary?Number(summary.result_count):races.length,
+      disqualified_count:races.filter(r=>r.disqualified).length,
+      position_unavailable:standingsByChampionship.get(id)==null&&summaryFailed,
+      best_finish_unavailable:ownResultsFailed&&summaryFailed};
+  });
+}
+
+// Only the highest-priority sanction is displayed: DQ outranks every time
+// penalty. Time penalties are accumulated across all active records.
+export function worstRacePenalty(decisions, disqualified=false) {
+  const active=decisions.filter(p=>!p.removed_at);
+  if(disqualified||active.some(p=>p.type==='disqualification'))return {type:'dq',label:'DQ'};
+  const seconds=active.filter(p=>p.type==='time').reduce((total,p)=>total+Number(p.seconds||0)*Number(p.penalty_count??1),0);
+  return seconds>0?{type:'time',label:'+'+Number(seconds.toFixed(3))+'s'}:null;
+}
+
+export function raceResultRows(classifications, decisions) {
+  const rows=classifications.map(row=>({...row,penalty:worstRacePenalty(decisions.filter(p=>p.driver_id===row.driver_id),row.disqualified)}));
+  const ids=new Set(rows.map(row=>row.driver_id));
+  // Keep substantive steward decisions in the same table even if race
+  // control hasn't published a final classification for that driver.
+  for(const id of new Set(decisions.map(p=>p.driver_id))) {
+    if(ids.has(id))continue;
+    const own=decisions.filter(p=>p.driver_id===id),penalty=worstRacePenalty(own);
+    if(!penalty)continue;
+    rows.push({driver_id:id,display_name:own[0].display_name,position:null,points:penalty.type==='dq'?0:null,disqualified:penalty.type==='dq',penalty});
+  }
+  return rows.sort((a,b)=>Number(a.penalty?.type==='dq')-Number(b.penalty?.type==='dq') || (Number(a.position)||Infinity)-(Number(b.position)||Infinity) || String(a.display_name).localeCompare(String(b.display_name)));
+}

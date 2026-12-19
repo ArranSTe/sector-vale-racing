@@ -115,3 +115,10 @@ footer>span{color:#fff;font-weight:600}
 .penalty-chip.penalty-warning,.penalty-chip.penalty-investigation{background:#3d3322;border-color:#7c6843;color:#f4dfaa}
 .result-subheading{margin:24px 0 10px}
 #league-modal:has(.result-penalties){width:820px;max-width:min(820px,92vw)}
+
+/* Compact single penalty marker next to a result's driver name. */
+.result-driver{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px}
+.result-penalty-badge{display:inline-block;vertical-align:middle;padding:4px 8px;border:1px solid #895365;border-radius:4px;background:#43202a;color:#ffb9c2;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;margin-left:7px}
+.result-driver .result-penalty-badge{margin-left:0}
+.result-penalty-badge.penalty-dq{background:#7c2034;color:#fff;border-color:#c94e62}
+.stats article strong{overflow-wrap:anywhere}
