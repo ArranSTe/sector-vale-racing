@@ -107,3 +107,11 @@ footer>span{color:#fff;font-weight:600}
 .champ-section td small{color:var(--muted)}
 .your-driver{display:inline-block;margin-left:8px;color:#ff8491;font-size:11px;font-weight:700;text-transform:uppercase}
 @media(max-width:1000px){#main-nav .championship-nav-link{max-width:100%;padding:8px 12px}}
+
+/* Published race penalty types are visible alongside the classification. */
+.result-penalties{display:flex;flex-wrap:wrap;gap:6px;min-width:140px;max-width:320px}
+.penalty-chip{display:inline-flex;align-items:center;padding:5px 8px;border-radius:4px;border:1px solid #4c4850;background:#26232a;color:#eee3e7;font-size:10px;line-height:1.4;white-space:normal}
+.penalty-chip.penalty-time,.penalty-chip.penalty-disqualification,.penalty-chip.penalty-drive_through{background:#41212a;border-color:#88505e;color:#ffc3c9}
+.penalty-chip.penalty-warning,.penalty-chip.penalty-investigation{background:#3d3322;border-color:#7c6843;color:#f4dfaa}
+.result-subheading{margin:24px 0 10px}
+#league-modal:has(.result-penalties){width:820px;max-width:min(820px,92vw)}

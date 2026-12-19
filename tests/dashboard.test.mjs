@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {joinedChampionships, upcomingSessions, highestChampionshipPosition} from '../src/dashboard.js';
+import {joinedChampionships, upcomingSessions, highestChampionshipPosition, driverOverviewStats, eligibleResultDrivers, groupPenalties} from '../src/dashboard.js';
 
 const championships = [{id:'a',name:'Porsche Winter Cup'}, {id:'b',name:'Summer Cup'}, {id:'c',name:'Other Cup'}];
 const entries = [{driver_id:'me',championship_id:'a'}, {driver_id:'me',championship_id:'b'}, {driver_id:'another',championship_id:'c'}];
@@ -35,4 +35,25 @@ test('next session prioritises an active session, then sorts future sessions', (
   {id:'cancelled',status:'cancelled',starts_at:'2026-12-20T00:00:00Z'}
  ];
  assert.deepEqual(upcomingSessions(sessions,Date.parse('2026-12-19T12:00:00Z')).map(r=>r.id),['live','checkin','future-1','future-2']);
+});
+
+test('driver totals sum their published points including legacy results without membership',()=>{
+ const stats=driverOverviewStats(championships,[
+  {championship_id:'a',position:3,points:'12.5'},
+  {championship_id:'b',position:null,points:0},
+  {championship_id:'c',position:1,points:'25'}
+ ]);
+ assert.equal(stats.points,37.5);
+ assert.equal(stats.best.championship.id,'c');
+ assert.deepEqual(driverOverviewStats(championships,[]),{best:null,points:0});
+});
+test('result publishing offers championship entrants first, and permits existing historical classifications',()=>{
+ const race={id:'r',championship_id:'a'};
+ const people=[{id:'me',forename:'A',surname:'Driver'},{id:'other',forename:'B',surname:'Driver'},{id:'legacy',forename:'C',surname:'Driver'}];
+ const eligible=eligibleResultDrivers(race,people,entries,[{session_id:'r',driver_id:'legacy'}],[{session_id:'r',driver_id:'me',checked_in:true}]);
+ assert.deepEqual(eligible.map(d=>d.id),['me','legacy']);
+ assert.equal(eligible[1].entered,false);
+});
+test('penalties group by type and time, ignore removed decisions',()=>{
+ assert.deepEqual(groupPenalties([{type:'warning',seconds:0,penalty_count:3},{type:'time',seconds:'5'},{type:'time',seconds:5},{type:'time',seconds:10,removed_at:'today'}]),[{type:'warning',seconds:0,count:3},{type:'time',seconds:5,count:2}]);
 });

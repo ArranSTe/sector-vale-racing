@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {canAttend,escapeHTML,date} from '../src/domain.js';
 import {advertisedRounds,findWinterCup} from '../src/winter-cup.js';
-import {joinedChampionships,upcomingSessions,highestChampionshipPosition} from '../src/dashboard.js';
+import {joinedChampionships,upcomingSessions,highestChampionshipPosition,driverOverviewStats,eligibleResultDrivers,groupPenalties} from '../src/dashboard.js';
 
 const source = readFileSync(new URL('../src/app.js',import.meta.url),'utf8')
   .split('root.addEventListener(\'submit\'')[0].replace(/^import .*;$/gm,'').replaceAll('import.meta.env','{}');
@@ -24,15 +24,17 @@ const fixture = {
     ['wc',[{driver_id:'driver',display_name:'Driver E.',position:3,points:12,wins:0}]],
     ['summer',[{driver_id:'driver',display_name:'Driver E.',position:1,points:25,wins:1}]]
   ]),
-  ownResults:[{session_id:'r1',driver_id:'driver',position:3,points:12,disqualified:false}]
+  driverStats:[{championship_id:'wc',position:3,points:12,best_finish:3,result_count:1},{championship_id:'summer',position:1,points:25,best_finish:1,result_count:1}],
+  ownResults:[{session_id:'r1',driver_id:'driver',position:3,points:12,disqualified:false}],
+  penalties:[{session_id:'r1',driver_id:'driver',type:'time',seconds:5,removed_at:null},{session_id:'r1',driver_id:'driver',type:'warning',seconds:0,removed_at:null}]
 };
 function renderFixture(hash,overrides={}){
  const root={innerHTML:'',querySelector:()=>null};
  const doc={querySelector:()=>root};
  const location={hash};
  const window={matchMedia:()=>({matches:true})};
- const setup=`user=fixture.user; profile=fixture.profile; championships=fixture.championships; entries=fixture.entries; races=fixture.races; joinedStandings=fixture.joinedStandings; ownResults=fixture.ownResults; standings=joinedStandings.get('wc')||[]; champ='wc'; settings={registration_open:true}; render();return root.innerHTML;`;
- return new Function('document','location','window','canAttend','e','date','advertisedRounds','findWinterCup','joinedChampionships','upcomingSessions','highestChampionshipPosition','fixture',source+setup)(doc,location,window,canAttend,escapeHTML,date,advertisedRounds,findWinterCup,joinedChampionships,upcomingSessions,highestChampionshipPosition,{...fixture,...overrides});
+ const setup=`user=fixture.user;driverStats=fixture.driverStats;penalties=fixture.penalties; profile=fixture.profile; championships=fixture.championships; entries=fixture.entries; races=fixture.races; joinedStandings=fixture.joinedStandings; ownResults=fixture.ownResults; standings=joinedStandings.get('wc')||[]; champ='wc'; settings={registration_open:true}; render();return root.innerHTML;`;
+ return new Function('document','location','window','canAttend','e','date','advertisedRounds','findWinterCup','joinedChampionships','upcomingSessions','highestChampionshipPosition','driverOverviewStats','eligibleResultDrivers','groupPenalties','fixture',source+setup)(doc,location,window,canAttend,escapeHTML,date,advertisedRounds,findWinterCup,joinedChampionships,upcomingSessions,highestChampionshipPosition,driverOverviewStats,eligibleResultDrivers,groupPenalties,{...fixture,...overrides});
 }
 test('Home is Winter Cup detail page and old series navigation is absent',()=>{
  const html=renderFixture('#home');
@@ -43,6 +45,7 @@ test('Home is Winter Cup detail page and old series navigation is absent',()=>{
 test('driver dashboard shows highest joined position and next session, retains calendar and incident report',()=>{
  const html=renderFixture('#dashboard');
  assert.match(html,/HIGHEST CHAMPIONSHIP POSITION<\/small><strong>P1/);
+ assert.match(html,/SEASON POINTS<\/small><strong>37/);
  assert.match(html,/YOUR NEXT SESSION<\/p><h2>Next Race/);
  assert.match(html,/Your calendar/);assert.match(html,/Report incident/);
  assert.doesNotMatch(html,/Your next grid is waiting/);
@@ -52,6 +55,9 @@ test('member championship shows its own standing, personal results and full clas
  const html=renderFixture('#championship/wc');
  assert.match(html,/YOUR POSITION<\/small><strong>P3/);
  assert.match(html,/YOUR SEASON POINTS<\/small><strong>12/);
+ assert.match(html,/YOUR BEST FINISH<\/small><strong>P3/);
+ assert.match(html,/Time penalty · \+5s/);assert.match(html,/Warning/);
+ assert.doesNotMatch(html,/YOUR WINS/);
  assert.match(html,/Race One/);assert.match(html,/Full results/);
  assert.doesNotMatch(html,/Next Race/);
 });
@@ -62,4 +68,22 @@ test('no next-session placeholder when no upcoming races',()=>{
  const html=renderFixture('#dashboard',{races:[]});
  assert.doesNotMatch(html,/Your next grid is waiting|YOUR NEXT SESSION/);
  assert.match(html,/Your calendar/);
+});
+
+test('unclassified entered driver shows zero points, no invented position, and pending result',()=>{
+ const html=renderFixture('#championship/wc',{driverStats:[{championship_id:'wc',position:null,points:0,best_finish:null,result_count:0}],ownResults:[]});
+ assert.match(html,/YOUR POSITION<\/small><strong>—/);
+ assert.match(html,/Awaiting published result/);
+ assert.match(html,/YOUR SEASON POINTS<\/small><strong>0/);
+ assert.match(html,/YOUR BEST FINISH<\/small><strong>—/);
+ assert.match(html,/Time penalty · \+5s/);
+});
+test('full classification displays penalties even for a driver without published result',()=>{
+ const state={id:'r1',rows:[{driver_id:'driver',display_name:'Driver E.',position:1,points:25}],penaltyRows:[{driver_id:'driver',display_name:'Driver E.',type:'time',seconds:5,penalty_count:1},{driver_id:'unclassified',display_name:'Other D.',type:'disqualification',seconds:0,penalty_count:1},{driver_id:'unclassified',display_name:'Other D.',type:'warning',seconds:0,penalty_count:3}]};
+ const html=new Function('document','location','window','canAttend','e','date','advertisedRounds','findWinterCup','joinedChampionships','upcomingSessions','driverOverviewStats','eligibleResultDrivers','groupPenalties','fixture','state',source+'races=fixture.races;return raceResultsContent(state);')({querySelector:()=>({})},{hash:'#dashboard'},{},canAttend,escapeHTML,date,advertisedRounds,findWinterCup,joinedChampionships,upcomingSessions,driverOverviewStats,eligibleResultDrivers,groupPenalties,fixture,state);
+ assert.match(html,/Penalties awaiting classification/);
+ assert.match(html,/Other D\./);
+ assert.match(html,/Disqualification \(DQ\)/);
+ assert.match(html,/Warning ×3/);
+ assert.match(html,/Time penalty · \+5s/);
 });

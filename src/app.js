@@ -3,7 +3,7 @@ import {canAttend,escapeHTML as e,date} from './domain.js';
 import './style.css';
 import {advertisedRounds,findWinterCup} from './winter-cup.js';
 import {validateRegistration} from './registration.js';
-import {joinedChampionships, upcomingSessions, highestChampionshipPosition} from './dashboard.js';
+import {joinedChampionships, upcomingSessions, driverOverviewStats, eligibleResultDrivers, groupPenalties} from './dashboard.js';
 const root=document.querySelector('#app');
 const url=import.meta.env.VITE_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const db=url&&key?createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}):null;
@@ -11,7 +11,7 @@ let user=null,profile=null,role={role:'driver',verified:false},settings={},champ
 const query=async q=>{const {data,error}=await q;if(error)throw error;return data};
 const action=(action,payload={})=>query(db.rpc('league_action',{action,payload}));
 let refreshPromise=null,revealObserver=null,modalTrigger=null,standingsRequest=0;
-let publicLoadFailed=false, joinedStandings=new Map(), ownResults=[], ownResultsFailed=false;
+let publicLoadFailed=false, joinedStandings=new Map(), ownResults=[], ownResultsFailed=false, driverStats=[], driverStatsFailed=false, staffResults=[], resultSession='';
 const edgeKey=import.meta.env.VITE_SUPABASE_EDGE_ANON_KEY;
 const route=()=>{const path=location.hash.slice(1).split('?')[0]||'home';return ['winter-cup','series'].includes(path)?'home':path};
 const championshipRoute=id=>'championship/'+id;
@@ -31,7 +31,7 @@ const form=(name,body,label='Save')=>`<form data-form="${name}">${body}<button c
 const badge=value=>`<span class="badge ${e(value)}">${e(value)}</span>`;
 const empty=text=>`<p class="empty">${e(text)}</p>`;
 const sessionSelect=()=>select('session_id','Race session',races.map(r=>[r.id,`${r.title} · ${date(r.starts_at)}`]));
-const driverSelect=()=>select('driver_id','Driver',drivers.filter(p=>p.status==='approved').map(p=>[p.id,`${p.forename} ${p.surname}`]));
+
 const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 function shell(body){
  const page=route();
@@ -53,7 +53,7 @@ async function loadLeague(){
  query(db.from('league_settings').select('*').single()),query(db.from('championships').select('*').order('season',{ascending:false})),query(db.from('race_sessions').select('*').order('starts_at'))
  ]);
  if(!champ||!championships.some(c=>c.id===champ))champ=championships.find(c=>c.published)?.id||championships[0]?.id||'';
- profile=null;role={role:'driver',verified:false};attendance=[];notes=[];penalties=[];reports=[];drivers=[];checkins=[];entries=[];joinedStandings=new Map();ownResults=[];ownResultsFailed=false;
+ profile=null;role={role:'driver',verified:false};attendance=[];notes=[];penalties=[];reports=[];drivers=[];checkins=[];entries=[];joinedStandings=new Map();ownResults=[];ownResultsFailed=false;driverStats=[];driverStatsFailed=false;staffResults=[];
  if(user){
  [profile,role,attendance,notes,penalties,reports]=await Promise.all([
  query(db.from('profiles').select('*').eq('id',user.id).single()),action('role'),query(db.from('attendance').select('*')),query(db.from('notifications').select('*').order('created_at',{ascending:false}).limit(100)),query(db.from('penalties').select('*').order('created_at',{ascending:false})),query(db.from('incidents').select('*').order('created_at',{ascending:false}))
@@ -62,9 +62,10 @@ async function loadLeague(){
  const joined=myChampionships();
  await Promise.all([
    ...joined.map(async c=>{try{joinedStandings.set(c.id,await query(db.rpc('championship_standings',{championship:c.id})))}catch{joinedStandings.set(c.id,null)}}),
+   (async()=>{try{driverStats=await query(db.rpc('driver_championship_stats'))}catch{driverStatsFailed=true}})(),
    (async()=>{try{ownResults=await query(db.from('results').select('session_id,driver_id,position,points,disqualified').eq('driver_id',user.id))}catch{ownResultsFailed=true}})()
  ]);
- if(role.verified)[drivers,checkins]=await Promise.all([query(db.from('profiles').select('*').order('surname')),query(db.from('checkins').select('*'))]);
+ if(role.verified)[drivers,checkins,staffResults]=await Promise.all([query(db.from('profiles').select('*').order('surname')),query(db.from('checkins').select('*')),query(db.from('results').select('session_id,driver_id,position,points,disqualified'))]);
  }
  publicLoadFailed=false;
  try{await loadStandings(champ)}catch{toast('Standings are temporarily unavailable.')}
@@ -150,18 +151,23 @@ function nextSessionCard(next){
 }
 function driverHQ(){
  const own=joinedRaces(),upcoming=upcomingSessions(own),past=own.filter(r=>r.status==='finished'||(!['checkin','live'].includes(r.status)&&new Date(r.starts_at)<=new Date()));
- const best=highestChampionshipPosition(myChampionships(),joinedStandings,user.id),standing=best?.standing;
- const unavailable=myChampionships().some(c=>joinedStandings.get(c.id)===null);
- return `<section class="page"><div class="sectionhead"><div><p class="eyebrow">DRIVER HQ</p><h1>Welcome, ${e(profile.forename)}.</h1><p class="muted">Your championships. Your next challenge.</p></div><a class="button" href="#championships">Join a championship ↗</a></div>${profile.status==='rejected'?'<p class="notice">Your driver access is restricted. Contact the organiser for help.</p>':''}<div class="stats"><article><small>HIGHEST CHAMPIONSHIP POSITION</small><strong>${standing?'P'+e(standing.position):'—'}</strong><span>${best?e(best.championship.name):'Not ranked yet'}</span></article><article><small>SEASON POINTS</small><strong>${e(standing?.points??'—')}</strong><span>${best?e(best.championship.name):'Published championship results'}</span></article><article><small>YOUR CHAMPIONSHIPS</small><strong>${myChampionships().length}</strong><span>Manage each race below</span></article></div>${unavailable?'<p class="muted" role="status">Some championship standings could not be loaded.</p>':''}${nextSessionCard(upcoming[0])}<section class="calendar-panel"><div class="sectionhead"><div><p class="eyebrow">YOUR SEASON</p><h2>Your calendar</h2></div><div class="buttonrow"><button class="history-button ${showPast?'selected':''}" data-click="past" aria-pressed="${showPast}">Past races (${past.length})</button><a class="button quiet" href="#incident">Report incident ↗</a></div></div><p class="muted">Only championships you have joined appear here. Confirm each race before its attendance deadline.</p>${showPast?(past.length?past.map(r=>`<article class="racecard past-race"><div class="race-detail"><small>${e(championships.find(c=>c.id===r.championship_id)?.name)}</small><h3>${e(r.title)}</h3><p>${e(r.track)} · ${date(r.starts_at)}</p>${badge(r.status)}</div><button data-click="raceresults" data-id="${r.id}">Standings ↗</button></article>`).join(''):empty('No past races in your championships yet.')):raceCards(upcoming,true)}</section><div class="sectionhead"><h2>Championship standings</h2>${championshipPicker()}</div>${standingsTable()}</section>`;
+ const overview=driverOverviewStats(championships,driverStats),best=overview.best,standing=best?.standing;
+ const unavailable=driverStatsFailed;
+ const noClassification=driverStats.some(row=>Number(row.result_count)===0&&own.some(r=>r.championship_id===row.championship_id&&r.status==='finished'));
+ return `<section class="page"><div class="sectionhead"><div><p class="eyebrow">DRIVER HQ</p><h1>Welcome, ${e(profile.forename)}.</h1><p class="muted">Your championships. Your next challenge.</p></div><a class="button" href="#championships">Join a championship ↗</a></div>${profile.status==='rejected'?'<p class="notice">Your driver access is restricted. Contact the organiser for help.</p>':''}<div class="stats"><article><small>HIGHEST CHAMPIONSHIP POSITION</small><strong>${standing?'P'+e(standing.position):'—'}</strong><span>${best?e(best.championship.name):unavailable?'Standings unavailable':noClassification?'Awaiting published result':'Not ranked yet'}</span></article><article><small>SEASON POINTS</small><strong>${unavailable?'—':e(overview.points)}</strong><span>Total across your championships</span></article><article><small>YOUR CHAMPIONSHIPS</small><strong>${myChampionships().length}</strong><span>Manage each race below</span></article></div>${unavailable?'<p class="muted" role="status">Some championship standings could not be loaded.</p>':''}${nextSessionCard(upcoming[0])}<section class="calendar-panel"><div class="sectionhead"><div><p class="eyebrow">YOUR SEASON</p><h2>Your calendar</h2></div><div class="buttonrow"><button class="history-button ${showPast?'selected':''}" data-click="past" aria-pressed="${showPast}">Past races (${past.length})</button><a class="button quiet" href="#incident">Report incident ↗</a></div></div><p class="muted">Only championships you have joined appear here. Confirm each race before its attendance deadline.</p>${showPast?(past.length?past.map(r=>`<article class="racecard past-race"><div class="race-detail"><small>${e(championships.find(c=>c.id===r.championship_id)?.name)}</small><h3>${e(r.title)}</h3><p>${e(r.track)} · ${date(r.starts_at)}</p>${badge(r.status)}</div><button data-click="raceresults" data-id="${r.id}">Standings ↗</button></article>`).join(''):empty('No past races in your championships yet.')):raceCards(upcoming,true)}</section><div class="sectionhead"><h2>Championship standings</h2>${championshipPicker()}</div>${standingsTable()}</section>`;
 }
 function championshipDashboard(){
  const c=memberChampionship();
  if(!c)return `<section class="page narrow"><h1>Championship dashboard unavailable</h1><p>Join a championship to access its driver dashboard.</p><a class="button primary" href="#championships">View championships ↗</a></section>`;
  const sessions=races.filter(r=>r.championship_id===c.id),upcoming=upcomingSessions(sessions),finished=sessions.filter(r=>r.status==='finished').sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at));
- const rows=joinedStandings.get(c.id)??null,standing=rows?.find(row=>row.driver_id===user.id);
- return `<section class="page championship-dashboard"><div class="sectionhead"><div><p class="eyebrow">CHAMPIONSHIP DASHBOARD · ${e(c.season)}</p><h1>${e(c.name)}</h1></div><a class="button" href="#dashboard">Driver dashboard ↗</a></div><div class="stats"><article><small>YOUR POSITION</small><strong>${standing?'P'+e(standing.position):'—'}</strong><span>${standing?'Overall championship standings':'Not ranked yet'}</span></article><article><small>YOUR SEASON POINTS</small><strong>${e(standing?.points??(rows===null?'—':0))}</strong><span>Points from published results</span></article><article><small>YOUR WINS</small><strong>${e(standing?.wins??(rows===null?'—':0))}</strong><span>${finished.length} of ${sessions.filter(r=>r.status!=='cancelled').length} sessions finished</span></article></div>${nextSessionCard(upcoming[0])}<section class="calendar-panel"><h2>Upcoming sessions</h2>${raceCards(upcoming,true)}</section><section class="champ-section"><h2>Championship standings</h2>${standingsTable(rows,true)}</section><section class="champ-section"><h2>Race results</h2>${ownResultsFailed?'<p role="status" class="muted">Personal results are temporarily unavailable. Full race results are still available below.</p>':''}${finished.length?table(['Race','Date','Your result','Points','Classification'],finished.map(r=>{
+ const rows=joinedStandings.get(c.id)??null,standing=driverStats.find(row=>row.championship_id===c.id);
+ const awaitResult=finished.length>0&&!standing?.result_count;
+ const position=standing?.position;
+ const bestFinish=standing?.best_finish;
+ return `<section class="page championship-dashboard"><div class="sectionhead"><div><p class="eyebrow">CHAMPIONSHIP DASHBOARD · ${e(c.season)}</p><h1>${e(c.name)}</h1></div><a class="button" href="#dashboard">Driver dashboard ↗</a></div><div class="stats"><article><small>YOUR POSITION</small><strong>${position?'P'+e(position):'—'}</strong><span>${driverStatsFailed?'Standings unavailable':position?'Overall championship standings':awaitResult?'Awaiting published result':'Not ranked yet'}</span></article><article><small>YOUR SEASON POINTS</small><strong>${driverStatsFailed?'—':e(standing?.points??0)}</strong><span>Points from published results</span></article><article><small>YOUR BEST FINISH</small><strong>${bestFinish?'P'+e(bestFinish):'—'}</strong><span>${driverStatsFailed?'Results unavailable':bestFinish?'Best classified race result':'No classified finish yet'}</span></article></div>${nextSessionCard(upcoming[0])}<section class="calendar-panel"><h2>Upcoming sessions</h2>${raceCards(upcoming,true)}</section><section class="champ-section"><h2>Championship standings</h2>${standingsTable(rows,true)}</section><section class="champ-section"><h2>Race results</h2>${ownResultsFailed?'<p role="status" class="muted">Personal results are temporarily unavailable. Full race results are still available below.</p>':''}${finished.length?table(['Race','Date','Your result','Points','Penalties','Classification'],finished.map(r=>{
  const result=ownResults.find(x=>x.session_id===r.id);
- return [e(r.title)+'<br><small>'+e(r.track)+'</small>',date(r.starts_at),result?(result.disqualified?'DQ':result.position?'P'+e(result.position):'—'):'—',result?e(result.disqualified?0:result.points):'—',`<button data-click="raceresults" data-id="${e(r.id)}">Full results ↗</button>`];
+ const decisions=penalties.filter(p=>p.session_id===r.id&&p.driver_id===user.id&&!p.removed_at);
+ return [e(r.title)+'<br><small>'+e(r.track)+'</small>',date(r.starts_at),result?(result.disqualified?'DQ':result.position?'P'+e(result.position):'—'):'<span class="muted">Awaiting result</span>',result?e(result.disqualified?0:result.points):'—',penaltyChips(decisions),`<button data-click="raceresults" data-id="${e(r.id)}">Full results ↗</button>`];
  })):empty('Race results will appear here after the first session is finished.')}</section></section>`;
 }
 function championshipsPage(){return `<section class="page"><div class="sectionhead"><div><p class="eyebrow">THE SEASON SO FAR</p><h1>Championships.</h1></div><button class="primary" data-click="joinchamp">Sign up to a championship ↗</button></div>${entries.filter(x=>x.driver_id===user?.id).length?`<p class="muted">Your entries: ${entries.filter(x=>x.driver_id===user?.id).map(x=>e(championships.find(c=>c.id===x.championship_id)?.name)).join(' · ')}</p>`:''}${championshipPicker()}${standingsTable()}<p class="muted">Entries are available for future championships with open registration. Ongoing championships cannot be joined. Points ties use wins; exact ties share rank.</p></section>`}
@@ -192,9 +198,41 @@ function stewardPage(){
 const penaltyChoices=[['disqualification','DQ',0],['drive_through','DT',0],['time','+10',10],['time','+5',5],['warning','Warn',0],['note','Note',0],['investigation','Investigate after race',0]];
 const penaltyReasons={warning:['Track limits','Unsafe rejoin','Blocking / weaving','Avoidable contact'],note:['Racing incident noted','Driving standards reminder','Minor contact','Position returned'],time:['Causing a collision','Gaining an advantage','Unsafe pit entry / exit','Repeated track limits'],disqualification:['Dangerous driving','Ignoring steward instructions','Repeated serious offences','Unsporting conduct'],drive_through:['Jump start','Pit-lane speeding','Unsafe rejoin','Repeated avoidable contact'],investigation:['Disputed contact','Evidence review required','Possible rule breach','Driver protest']};
 function penaltyLabel(type,seconds){return type==='time'?`+${seconds}s`:({disqualification:'DQ',drive_through:'DT',warning:'Warning',note:'Note',investigation:'Post-race investigation'}[type]||type)}
+function resultPenaltyLabel(type,seconds){
+ return type==='time'?`Time penalty · +${seconds}s`:({disqualification:'Disqualification (DQ)',drive_through:'Drive-through (DT)',warning:'Warning',note:'Note',investigation:'Post-race investigation'}[type]||type);
+}
+function penaltyChips(rows){
+ const groups=groupPenalties(rows);
+ return groups.length?`<div class="result-penalties">${groups.map(p=>`<span class="penalty-chip penalty-${e(p.type)}">${e(resultPenaltyLabel(p.type,p.seconds))}${p.count>1?' ×'+e(p.count):''}</span>`).join('')}</div>`:'<span class="muted">None</span>';
+}
+function raceResultsContent(state){
+ const r=races.find(r=>r.id===state.id);
+ const heading=`<h3>${e(r?.title)}</h3><p class="muted">${e(r?.track)} · ${r?date(r.starts_at):''}</p>`;
+ if(state.loading)return heading+'<p role="status">Loading results and penalties…</p>';
+ const rows=state.rows||[],decisions=state.penaltyRows||[];
+ const classification=state.error?empty(state.error):rows.length?table(['Pos','Driver','Points','Penalties'],rows.map(row=>[row.disqualified?'DQ':e(row.position??'—'),e(row.display_name),e(row.points),state.penaltyError?'<span class="muted">Unavailable</span>':penaltyChips(decisions.filter(p=>p.driver_id===row.driver_id))])):empty('Final results have not been published for this race yet.');
+ const unclassified=new Map();
+ for(const p of decisions)if(!rows.some(row=>row.driver_id===p.driver_id)){
+  if(!unclassified.has(p.driver_id))unclassified.set(p.driver_id,{name:p.display_name,rows:[]});
+  unclassified.get(p.driver_id).rows.push(p);
+ }
+ const penaltySection=state.penaltyError?empty('Penalty details are temporarily unavailable.'):unclassified.size?`<h3 class="result-subheading">Penalties awaiting classification</h3>${table(['Driver','Penalties'],[...unclassified.values()].map(d=>[e(d.name),penaltyChips(d.rows)]))}`:!decisions.length?`<p class="muted">No active penalties recorded.</p>`:'';
+ return heading+classification+penaltySection;
+}
 function incidentReview(){return `<h2>Incident review</h2>${reports.map(r=>`<details><summary>${e(driverName(r.reporter_id))} · ${e(races.find(s=>s.id===r.session_id)?.title)} · ${badge(r.status)}</summary><p>${e(r.details)}</p>${r.evidence_url?`<a href="${e(r.evidence_url)}" target="_blank" rel="noopener">Open evidence ↗</a>`:''}${form('incident_status',`<input type="hidden" name="id" value="${r.id}">`+select('status','Review status',[['submitted','Submitted'],['reviewing','Reviewing'],['resolved','Resolved']],r.status))}</details>`).join('')||empty('No incident reports.')}<h2>League announcement</h2>${form('announcement',textarea('message','Message','','required minlength="3" maxlength="3000"'),'Notify active drivers')}`}
 function deleteControl(kind,id){
  return `<button type="button" class="delete-control" data-click="delete-racing-record" data-kind="${kind}" data-id="${e(id)}">Delete ${kind}</button>`;
+}
+function resultEntryForm(){
+ const finished=races.filter(r=>r.status==='finished');
+ if(!finished.length)return empty('Finish a race before publishing results.');
+ const race=finished.find(r=>r.id===resultSession)||finished[0];
+ resultSession=race.id;
+ const eligible=eligibleResultDrivers(race,drivers,entries,staffResults,checkins);
+ const raceSelect=select('session_id','Finished race',finished.map(r=>[r.id,r.title]),race.id);
+ const driverOptions=eligible.map(d=>[d.id,d.name+(d.entered?(d.checkedIn?' · Checked in':' · Entered'):' · Existing result (not entered)')]);
+ if(!driverOptions.length)return `<form data-form="result">${raceSelect}<p class="muted">No entered drivers for this race.</p></form>`;
+ return form('result',raceSelect+select('driver_id','Driver',driverOptions)+input('position','Final position','number','1','required min="1"')+input('points','Championship points','number','0','required min="0" max="1000" step="0.5"'),'Publish result');
 }
 function amendPage(){
  const sections=[['championships','Championships'],['races','Races & briefings'],['drivers','Drivers'],['results','Results & points'],['penalties','Penalty records'],['settings','Settings & signups']];
@@ -202,7 +240,7 @@ function amendPage(){
  if(amendSection==='championships')content=`<h2>Championships</h2><p class="muted">Publish and open future entries. A start date or first scheduled race is required before drivers can join. Ongoing championships are automatically excluded.</p><details class="panel"><summary>Create championship +</summary>${form('championship',championshipFields(),'Create championship')}</details>${championships.map(c=>`<details class="panel" ${modalState?.kind==='delete'&&modalState.recordId===c.id?'open':''}><summary>${e(c.name)} · ${e(c.season)} ${badge(c.published?'Public':'Draft')} ${badge(c.enrollment_open?'Entries open':'Entries closed')}</summary><p class="muted">${entries.filter(x=>x.championship_id===c.id).length} driver entries</p>${form('championship_update',`<input type="hidden" name="id" value="${c.id}">`+championshipFields(c),'Save championship')}<h3>Entered drivers</h3>${entries.filter(x=>x.championship_id===c.id).map(x=>`<p>${e(driverName(x.driver_id))}</p>`).join('')||empty('No entries yet.')}${deleteControl('championship',c.id)}</details>`).join('')}`;
  else if(amendSection==='races')content=`<h2>Races & driver briefings</h2><details class="panel"><summary>Create race +</summary>${championships.length?form('race',raceFields(),'Create race'):empty('Create a championship first.')}</details>${races.map(r=>`<details class="panel" ${modalState?.kind==='delete'&&modalState.recordId===r.id?'open':''}><summary>${e(r.title)} · ${date(r.starts_at)} ${badge(r.status)}</summary>${form('race_update',`<input type="hidden" name="id" value="${r.id}">`+raceFields(r),'Save race details')}<p class="muted">Live/check-in/finished sessions cannot be rescheduled.</p>${deleteControl('race',r.id)}</details>`).join('')}`;
  else if(amendSection==='drivers')content=`<h2>Drivers</h2><p class="muted">New driver accounts are active automatically. Restrict or restore access only when moderation is required.</p>${drivers.map(d=>`<details class="panel"><summary>${e(d.forename+' '+d.surname)} · ${badge(driverStatus(d))}</summary><p>${e(d.category)} · ${e(levels.find(([v])=>v===d.experience)?.[1]||d.experience)}</p>${form('registration',`<input name="driver_id" type="hidden" value="${e(d.id)}">`+select('status','Driver access',[['approved','Active'],['rejected','Restricted']],d.status),'Save access')}</details>`).join('')||empty('No registered drivers.')}`;
- else if(amendSection==='results')content=`<h2>Results & championship points</h2><p class="muted">Finish a race in Steward, then enter the final classification after reviewing time penalties. These results populate the race standings popup and championship table.</p>${form('result',select('session_id','Finished race',races.filter(r=>r.status==='finished').map(r=>[r.id,r.title]))+driverSelect()+input('position','Final position','number','1','required min="1"')+input('points','Championship points','number','0','required min="0" max="1000" step="0.5"'),'Publish result')}<h3>Inspect published race standings</h3><div class="buttonrow">${races.filter(r=>r.status==='finished').map(r=>`<button data-click="raceresults" data-id="${r.id}">${e(r.title)} ↗</button>`).join('')}</div>`;
+ else if(amendSection==='results')content=`<h2>Results & championship points</h2><p class="muted">Finish a race in Steward, then enter the final classification for each entered driver after reviewing time penalties. These results update championship standings and the driver dashboards.</p>${resultEntryForm()}<h3>Inspect published race standings</h3><div class="buttonrow">${races.filter(r=>r.status==='finished').map(r=>`<button data-click="raceresults" data-id="${r.id}">${e(r.title)} ↗</button>`).join('')}</div>`;
  else if(amendSection==='penalties')content=`<h2>Penalty records & removals</h2>${penalties.map(p=>`<details class="panel"><summary>${e(driverName(p.driver_id))} · ${e(penaltyLabel(p.type,p.seconds))} ${p.removed_at?'· removed':''}</summary><p>${e(races.find(r=>r.id===p.session_id)?.title)} · ${e(p.reason)}</p>${!p.removed_at?form('remove_penalty',`<input name="id" type="hidden" value="${p.id}">`+input('reason','Reason for removal','text','','required minlength="3"'),'Remove & notify'):`<p>Removal reason: ${e(p.removal_reason)}</p>`}</details>`).join('')||empty('No penalties.')}`;
  else content=`<h2>Settings & public signup</h2><article class="signup-panel"><div><h3>${settings.registration_open?'Signups are open':'Signups are closed'}</h3><p>Existing drivers can sign in in either state.</p></div><button class="primary" data-click="togglesignup" data-enabled="${!settings.registration_open}">${settings.registration_open?'Disable signups':'Enable signups'}</button></article>${form('settings',input('league_name','League name','text',settings.league_name,'required')+input('controller_name','Data controller name','text',settings.controller_name,'required')+input('privacy_email','Contact email','email',settings.privacy_email,'required')+textarea('privacy_text','Privacy notice',settings.privacy_text,'required minlength="50"')+textarea('regulations','Racing regulations',settings.regulations,'required minlength="50"')+`<input type="hidden" name="registration_open" value="${settings.registration_open}">`,'Save league settings')}<p class="muted">Saving policies creates a new policy version.</p>`;
  return `<div class="amend-layout"><aside class="amend-menu" aria-label="Amend sections">${sections.map(([key,label])=>`<button data-click="amendsection" data-id="${key}" class="${amendSection===key?'active':''}" aria-current="${amendSection===key?'page':'false'}">${label}</button>`).join('')}</aside><div class="amend-content">${content}</div></div>`;
@@ -221,7 +259,7 @@ function modalHTML(){
  const impact=recordKind==='championship'?`This also removes its ${count} race session(s) and its championship entries.`:'';
  body=record?`<form data-form="delete-racing-record"><p>Permanently delete <strong>${e(name)}</strong>?</p>${impact?`<p>${impact}</p>`:''}<p>Attendance, check-ins, results, penalties and incident reports for the affected races will also be deleted.</p>${input('confirmation','Type DELETE to confirm','text','','required pattern="DELETE" autocomplete="off"')}<p class="delete-error" role="alert"></p><div class="delete-actions"><button type="button" data-click="closemodal">Cancel</button><button class="delete-control" type="submit">Delete ${recordKind}</button></div></form>`:empty('This record is no longer available.');
  }else if(modalState.kind==='results'){
- title='Race standings';const r=races.find(r=>r.id===modalState.id);body=`<h3>${e(r?.title)}</h3><p class="muted">${e(r?.track)} · ${r?date(r.starts_at):''}</p>${modalState.loading?'<p role="status">Loading standings…</p>':modalState.error?empty(modalState.error):modalState.rows?.length?table(['Pos','Driver','Points'],modalState.rows.map(s=>[s.disqualified?'DQ':s.position,e(s.display_name),s.points])):empty('Final results have not been published for this race yet.')}`;
+ title='Race results';body=raceResultsContent(modalState);
  }else if(modalState.kind==='penalty'){
  title=`Give ${penaltyLabel(modalState.type,modalState.seconds)}`;body=`<p>${e(driverName(modalState.driverId))} · ${e(races.find(r=>r.id===selectedRace)?.title)}</p>${form('penalty',`<input type="hidden" name="session_id" value="${selectedRace}"><input type="hidden" name="driver_id" value="${modalState.driverId}"><input type="hidden" name="type" value="${modalState.type}"><input type="hidden" name="seconds" value="${modalState.seconds}"><div class="reason-grid">${penaltyReasons[modalState.type].map(reason=>`<button type="button" data-click="penaltyreason" data-reason="${e(reason)}">${e(reason)}</button>`).join('')}</div>`+textarea('reason','Reason (choose above or enter your own)','','required minlength="3" maxlength="2000"'),'Give')}`;
  }
@@ -254,7 +292,7 @@ async function applyRouteSelection(){
 }
 
 root.addEventListener('submit',async event=>{
- const f=event.target;if(!f.dataset.form)return;event.preventDefault();const button=f.querySelector('button[type="submit"]');const originalLabel=button.textContent;button.disabled=true;button.textContent='Please wait…';f.setAttribute('aria-busy','true');
+ const f=event.target;if(!f.dataset.form)return;event.preventDefault();const button=f.querySelector('button[type="submit"]');if(!button)return;const originalLabel=button.textContent;button.disabled=true;button.textContent='Please wait…';f.setAttribute('aria-busy','true');
  try{
  const kind=f.dataset.form;const data=Object.fromEntries(new FormData(f));
  if(kind==='delete-racing-record'){
@@ -310,6 +348,7 @@ root.addEventListener('change',async event=>{
   try{if(await loadStandings(champ))render()}catch{toast('Standings are temporarily unavailable.')}
  }
  if(target.dataset.attend){target.disabled=true;await action('attend',{session_id:target.dataset.attend,attending:target.checked});await refresh();toast('Attendance updated.')}
+ if(target.name==='session_id'&&target.closest('form')?.dataset.form==='result'){resultSession=target.value;render();return}
  if(target.id==='reason-preset')target.closest('form').elements.reason.value=target.value;
  }catch(err){toast(err.message);await refresh()}
 });
@@ -327,7 +366,13 @@ root.addEventListener('click',async event=>{
   return;
  }
  if(target.dataset.click==='joinchamp'){openModal(target,'join',{cup:target.dataset.cup});return}
- if(target.dataset.click==='raceresults'){openModal(target,'results',{id:target.dataset.id,loading:true});try{const rows=await query(db.rpc('race_standings',{session:target.dataset.id}));if(modalState?.kind==='results'&&modalState.id===target.dataset.id){modalState={...modalState,rows,loading:false};render()}}catch(err){if(modalState?.kind==='results'){modalState={...modalState,error:err.message,loading:false};render()}}return}
+ if(target.dataset.click==='raceresults'){
+  const id=target.dataset.id;
+  openModal(target,'results',{id,loading:true});
+  const [classification,decisions]=await Promise.allSettled([query(db.rpc('race_standings',{session:id})),query(db.rpc('race_penalty_summary',{session:id}))]);
+  if(modalState?.kind==='results'&&modalState.id===id){modalState={...modalState,rows:classification.status==='fulfilled'?classification.value:[],penaltyRows:decisions.status==='fulfilled'?decisions.value:[],error:classification.status==='rejected'?'Race classification is temporarily unavailable.':null,penaltyError:decisions.status==='rejected',loading:false};render()}
+  return;
+ }
  if(target.dataset.click==='past'){showPast=!showPast;render();return}
  if(target.dataset.click==='amendsection'){amendSection=target.dataset.id;render();return}
  if(target.dataset.click==='raceslist'){selectedRace='';render();return}
