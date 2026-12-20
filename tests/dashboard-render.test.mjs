@@ -11,7 +11,7 @@ const fixture = {
   user: {id:'driver',email:'example@example.test'},
   profile: {forename:'Driver',status:'approved'},
   championships: [
-    {id:'wc',name:'Porsche Winter Cup',season:'2026',published:true,enrollment_open:false},
+    {id:'wc',name:'Porsche Winter Cup',season:'2027',published:true,enrollment_open:false},
     {id:'summer',name:'Summer Cup',season:'2027',published:true,enrollment_open:true},
     {id:'other',name:'Other Cup',season:'2027',published:true}
   ],
@@ -129,4 +129,23 @@ test('verified stewards can open the sporting regulations in a separate tab duri
  }
  assert.doesNotMatch(renderFixture('#steward'),/regulations-shortcut/);
  assert.match(renderFixture('#steward'),/Access restricted/);
+});
+
+
+test('confirmed Winter Cup 2027 calendar uses Snetterton and four Saturday sessions at 19:00 GMT',()=>{
+ assert.deepEqual(advertisedRounds,[
+  {track:'Oulton Park',startsAt:'2027-01-09T19:00:00Z'},
+  {track:'Okayama',startsAt:'2027-01-16T19:00:00Z'},
+  {track:'Snetterton 300',startsAt:'2027-01-23T19:00:00Z'},
+  {track:'Spa-Francorchamps',startsAt:'2027-01-30T19:00:00Z'}
+ ]);
+ assert.ok(advertisedRounds.every(r=>new Date(r.startsAt).getUTCDay()===6));
+ const old={id:'old',name:'Porsche Winter Cup',season:'2026',published:true};
+ const current={id:'new',name:'Porsche Winter Cup',season:'2027',published:true};
+ assert.equal(findWinterCup([old,current]).id,'new');
+ const fallback=renderFixture('#home',{user:null,publicLoadFailed:true});
+ assert.match(fallback,/Winter Cup <em>2027<\/em>/);
+ assert.match(fallback,/Snetterton 300/);
+ assert.doesNotMatch(fallback,/Brands Hatch/);
+ assert.match(fallback,/2027-01-30T19:00:00Z/);
 });
