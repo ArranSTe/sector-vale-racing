@@ -33,7 +33,7 @@ function renderFixture(hash,overrides={}){
  const doc={querySelector:()=>root};
  const location={hash};
  const window={matchMedia:()=>({matches:true})};
- const setup=`user=fixture.user;driverStats=fixture.driverStats;penalties=fixture.penalties; profile=fixture.profile; championships=fixture.championships; entries=fixture.entries; races=fixture.races; joinedStandings=fixture.joinedStandings; ownResults=fixture.ownResults; standings=joinedStandings.get('wc')||[]; champ='wc'; settings={registration_open:true}; render();return root.innerHTML;`;
+ const setup=`user=fixture.user;driverStats=fixture.driverStats;penalties=fixture.penalties; profile=fixture.profile; championships=fixture.championships; entries=fixture.entries; races=fixture.races; joinedStandings=fixture.joinedStandings; ownResults=fixture.ownResults; standings=joinedStandings.get('wc')||[]; champ='wc'; settings=fixture.settings||{registration_open:true}; role=fixture.role||role; selectedRace=fixture.selectedRace||''; publicLoadFailed=!!fixture.publicLoadFailed; render();return root.innerHTML;`;
  return new Function('document','location','window','canAttend','e','date','advertisedRounds','findWinterCup','joinedChampionships','upcomingSessions','highestChampionshipPosition','driverOverviewStats','eligibleResultDrivers','groupPenalties','reconcileDriverStats','worstRacePenalty','raceResultRows','fixture',source+setup)(doc,location,window,canAttend,escapeHTML,date,advertisedRounds,findWinterCup,joinedChampionships,upcomingSessions,highestChampionshipPosition,driverOverviewStats,eligibleResultDrivers,groupPenalties,reconcileDriverStats,worstRacePenalty,raceResultRows,{...fixture,...overrides});
 }
 test('Home is Winter Cup detail page and old series navigation is absent',()=>{
@@ -105,4 +105,28 @@ test('corrected DQ classification yields zero points, championship rank and no v
  assert.match(html,/Disqualified · no valid finish/);
  assert.match(html,/>DQ<\/span>/);
  assert.doesNotMatch(html,/\+5s|Warning|Penalties awaiting classification/);
+});
+
+
+test('sporting regulations are publicly visible, downloadable, and available from the public navigation',()=>{
+ const html=renderFixture('#regulations',{user:null,settings:{policy_version:5,regulations:'Current website league rules'}});
+ assert.match(html,/href="#regulations" aria-current="page">Regulations/);
+ assert.match(html,/href="\/documents\/svr-sporting-regulations\.pdf" target="_blank" rel="noopener">Open regulations PDF/);
+ assert.match(html,/href="\/documents\/svr-sporting-regulations\.pdf" download="SVR Sporting Regulations\.pdf">Download PDF/);
+ assert.match(html,/Current website league rules/);
+ assert.match(renderFixture('#regulations',{user:null,publicLoadFailed:true}),/Open regulations PDF/);
+ assert.equal(readFileSync(new URL('../public/documents/svr-sporting-regulations.pdf',import.meta.url)).subarray(0,5).toString(),'%PDF-');
+});
+test('sporting regulations are available during registration and on both driver dashboards',()=>{
+ const registration=renderFixture('#register',{user:null});
+ assert.match(registration,/href="\/documents\/svr-sporting-regulations\.pdf" target="_blank" rel="noopener">sporting regulations PDF/);
+ for(const route of ['#dashboard','#championship/wc'])assert.match(renderFixture(route),/class="button" href="#regulations">Sporting regulations/);
+});
+test('verified stewards can open the sporting regulations in a separate tab during each race',()=>{
+ for(const selectedRace of ['', 'r2']){
+   const html=renderFixture('#steward',{role:{role:'steward',verified:true},selectedRace});
+   assert.match(html,/href="\/documents\/svr-sporting-regulations\.pdf" target="_blank" rel="noopener">Sporting regulations \(PDF\)/);
+ }
+ assert.doesNotMatch(renderFixture('#steward'),/regulations-shortcut/);
+ assert.match(renderFixture('#steward'),/Access restricted/);
 });

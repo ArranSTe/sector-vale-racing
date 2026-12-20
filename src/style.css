@@ -122,3 +122,13 @@ footer>span{color:#fff;font-weight:600}
 .result-driver .result-penalty-badge{margin-left:0}
 .result-penalty-badge.penalty-dq{background:#7c2034;color:#fff;border-color:#c94e62}
 .stats article strong{overflow-wrap:anywhere}
+
+/* Sporting regulations: public document and race-desk shortcut. */
+.regulations-document{padding:28px;margin:24px 0}
+.regulations-document h2{margin:0 0 8px}
+.regulations-document .buttonrow{margin-top:20px}
+.regulations-summary summary{cursor:pointer;font-weight:600}
+.regulations-summary .prose{margin-top:18px}
+.regulations-shortcut{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 24px}
+.regulations-shortcut .muted{font-size:14px}
+@media(max-width:600px){.regulations-document{padding:20px}.regulations-document .buttonrow>.button{flex:1;white-space:normal}}
