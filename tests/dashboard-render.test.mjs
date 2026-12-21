@@ -170,3 +170,19 @@ test('the native SVR Discord card is visible on home, driver dashboard and regis
  assert.match(csp,/frame-src 'none';/);
  assert.match(csp,/frame-ancestors 'none';/);
 });
+
+test('Discord promotion is limited to a navigation link, homepage hero link and championships prompt',()=>{
+ const home=renderFixture('#home',{user:null});
+ assert.match(home,/<a href="#discord-welcome" class="discord-nav-link">Discord<\/a>/);
+ assert.match(home,/class="discord-hero-link" href="#discord-welcome">Join our Discord/);
+ assert.match(home,/data-discord-card/);
+ assert.doesNotMatch(home,/class="discord-community"/);
+ const championships=renderFixture('#championships',{user:null});
+ assert.match(championships,/class="discord-community"/);
+ assert.match(championships,/class="button discord-community-link" href="#discord-welcome"/);
+ assert.doesNotMatch(championships,/data-discord-card/);
+ const welcome=renderFixture('#discord-welcome',{user:null});
+ assert.match(welcome,/href="#discord-welcome" aria-current="page" class="discord-nav-link"/);
+ assert.doesNotMatch(welcome,/class="discord-hero-link"|class="discord-community"/);
+ assert.doesNotMatch(renderFixture('#calendar',{user:null}),/class="discord-community"/);
+});
