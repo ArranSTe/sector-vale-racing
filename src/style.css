@@ -132,3 +132,14 @@ footer>span{color:#fff;font-weight:600}
 .regulations-shortcut{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 24px}
 .regulations-shortcut .muted{font-size:14px}
 @media(max-width:600px){.regulations-document{padding:20px}.regulations-document .buttonrow>.button{flex:1;white-space:normal}}
+
+/* Official Discord server widget and post-registration welcome. */
+.discord-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,350px);align-items:center;gap:32px;padding:28px;margin:32px 0 0}
+.discord-copy h2{margin:0 0 12px}
+.discord-copy p{max-width:44ch;margin:0;color:var(--muted);line-height:1.65}
+.discord-frame-wrap{width:100%;max-width:350px;min-width:0;margin-inline:auto}
+.discord-widget{display:block;width:100%;max-width:350px;height:500px;border:0;border-radius:8px;background:#202124}
+.discord-widget-link{display:block;text-align:center;margin-top:12px;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.discord-welcome .discord-panel-welcome{display:block;margin:24px 0; padding:18px}
+.discord-welcome>.button{width:100%}
+@media(max-width:760px){.discord-panel{grid-template-columns:1fr;gap:20px;padding:20px}.discord-copy h2{font-size:32px}}

@@ -149,3 +149,23 @@ test('confirmed Winter Cup 2027 calendar uses Snetterton and four Saturday sessi
  assert.doesNotMatch(fallback,/Brands Hatch/);
  assert.match(fallback,/2027-01-30T19:00:00Z/);
 });
+
+test('the official SVR Discord widget is visible on home, driver dashboard and registration welcome',()=>{
+ const widgetURL='https://discord.com/widget?id=1574173194804404234&amp;theme=dark';
+ for(const route of ['#home','#dashboard','#discord-welcome']){
+   const html=renderFixture(route);
+   assert.ok(html.includes('src="'+widgetURL+'"'),route);
+   assert.match(html,/title="Sector Vale Racing Discord server"/);
+   assert.match(html,/sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"/);
+ }
+ const home=renderFixture('#home',{user:null,publicLoadFailed:true});
+ assert.ok(home.includes(widgetURL));
+ const welcome=renderFixture('#discord-welcome');
+ assert.match(welcome,/Accept the server invite/);
+ assert.match(welcome,/href="#dashboard">Continue to driver dashboard/);
+ assert.match(renderFixture('#discord-welcome',{user:null}),/href="#login">Sign in to your driver account/);
+ assert.match(renderFixture('#register',{user:null}),/After registering, you'll be taken to the Discord welcome page/);
+ const csp=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8')).headers[0].headers.find(h=>h.key==='Content-Security-Policy').value;
+ assert.match(csp,/frame-src https:\/\/discord\.com;/);
+ assert.match(csp,/frame-ancestors 'none';/);
+});
