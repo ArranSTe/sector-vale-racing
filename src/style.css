@@ -133,13 +133,21 @@ footer>span{color:#fff;font-weight:600}
 .regulations-shortcut .muted{font-size:14px}
 @media(max-width:600px){.regulations-document{padding:20px}.regulations-document .buttonrow>.button{flex:1;white-space:normal}}
 
-/* Official Discord server widget and post-registration welcome. */
+/* Discord server card and post-registration welcome. */
 .discord-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,350px);align-items:center;gap:32px;padding:28px;margin:32px 0 0}
 .discord-copy h2{margin:0 0 12px}
 .discord-copy p{max-width:44ch;margin:0;color:var(--muted);line-height:1.65}
-.discord-frame-wrap{width:100%;max-width:350px;min-width:0;margin-inline:auto}
-.discord-widget{display:block;width:100%;max-width:350px;height:500px;border:0;border-radius:8px;background:#202124}
-.discord-widget-link{display:block;text-align:center;margin-top:12px;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
-.discord-welcome .discord-panel-welcome{display:block;margin:24px 0; padding:18px}
+.discord-card{width:100%;max-width:350px;min-width:0;margin-inline:auto;border:1px solid #42424a;border-radius:7px;overflow:hidden;background:#17171c}
+.discord-card-heading{display:flex;flex-direction:column;gap:9px;background:#5865f2;padding:19px 21px;color:#fff}
+.discord-wordmark{font-size:11px;font-weight:800;letter-spacing:1.8px}
+.discord-server-name{font-size:20px;font-weight:700;line-height:1.2}
+.discord-card-body{padding:20px;display:grid;gap:16px}
+.discord-online{display:flex;align-items:center;gap:8px;color:#c8c8d0;font-size:14px;line-height:1.5}
+.discord-dot{flex:0 0 9px;height:9px;border-radius:50%;background:#48cc79}
+.discord-card .discord-join{background:#5865f2;border-color:#5865f2;color:#fff;width:100%;font-weight:700;text-align:center;justify-content:center}
+.discord-card .discord-join:hover{background:#4752c4;border-color:#4752c4}
+.discord-invite-note{color:var(--muted);margin:0;font-size:13px;line-height:1.5}
+.discord-retry{justify-content:center;min-height:42px}
+.discord-welcome .discord-panel-welcome{display:block;margin:24px 0;padding:18px}
 .discord-welcome>.button{width:100%}
 @media(max-width:760px){.discord-panel{grid-template-columns:1fr;gap:20px;padding:20px}.discord-copy h2{font-size:32px}}

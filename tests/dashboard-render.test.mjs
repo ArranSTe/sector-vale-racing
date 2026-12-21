@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {canAttend,escapeHTML,date} from '../src/domain.js';
+import {discordCardHTML} from '../src/discord.js';
 import {advertisedRounds,findWinterCup} from '../src/winter-cup.js';
 import {joinedChampionships,upcomingSessions,highestChampionshipPosition,driverOverviewStats,eligibleResultDrivers,groupPenalties,reconcileDriverStats,worstRacePenalty,raceResultRows} from '../src/dashboard.js';
 
@@ -34,7 +35,7 @@ function renderFixture(hash,overrides={}){
  const location={hash};
  const window={matchMedia:()=>({matches:true})};
  const setup=`user=fixture.user;driverStats=fixture.driverStats;penalties=fixture.penalties; profile=fixture.profile; championships=fixture.championships; entries=fixture.entries; races=fixture.races; joinedStandings=fixture.joinedStandings; ownResults=fixture.ownResults; standings=joinedStandings.get('wc')||[]; champ='wc'; settings=fixture.settings||{registration_open:true}; role=fixture.role||role; selectedRace=fixture.selectedRace||''; publicLoadFailed=!!fixture.publicLoadFailed; render();return root.innerHTML;`;
- return new Function('document','location','window','canAttend','e','date','advertisedRounds','findWinterCup','joinedChampionships','upcomingSessions','highestChampionshipPosition','driverOverviewStats','eligibleResultDrivers','groupPenalties','reconcileDriverStats','worstRacePenalty','raceResultRows','fixture',source+setup)(doc,location,window,canAttend,escapeHTML,date,advertisedRounds,findWinterCup,joinedChampionships,upcomingSessions,highestChampionshipPosition,driverOverviewStats,eligibleResultDrivers,groupPenalties,reconcileDriverStats,worstRacePenalty,raceResultRows,{...fixture,...overrides});
+ return new Function('document','location','window','canAttend','e','date','advertisedRounds','findWinterCup','joinedChampionships','upcomingSessions','highestChampionshipPosition','driverOverviewStats','eligibleResultDrivers','groupPenalties','reconcileDriverStats','worstRacePenalty','raceResultRows','discordCardHTML','fixture',source+setup)(doc,location,window,canAttend,escapeHTML,date,advertisedRounds,findWinterCup,joinedChampionships,upcomingSessions,highestChampionshipPosition,driverOverviewStats,eligibleResultDrivers,groupPenalties,reconcileDriverStats,worstRacePenalty,raceResultRows,discordCardHTML,{...fixture,...overrides});
 }
 test('Home is Winter Cup detail page and old series navigation is absent',()=>{
  const html=renderFixture('#home');
@@ -150,22 +151,22 @@ test('confirmed Winter Cup 2027 calendar uses Snetterton and four Saturday sessi
  assert.match(fallback,/2027-01-30T19:00:00Z/);
 });
 
-test('the official SVR Discord widget is visible on home, driver dashboard and registration welcome',()=>{
- const widgetURL='https://discord.com/widget?id=1574173194804404234&amp;theme=dark';
+test('the native SVR Discord card is visible on home, driver dashboard and registration welcome',()=>{
  for(const route of ['#home','#dashboard','#discord-welcome']){
    const html=renderFixture(route);
-   assert.ok(html.includes('src="'+widgetURL+'"'),route);
-   assert.match(html,/title="Sector Vale Racing Discord server"/);
-   assert.match(html,/sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"/);
+   assert.match(html,/data-discord-card aria-label="Sector Vale Racing Discord server"/);
+   assert.match(html,/Checking server status/);
+   assert.doesNotMatch(html,/<iframe[^>]+discord/);
  }
  const home=renderFixture('#home',{user:null,publicLoadFailed:true});
- assert.ok(home.includes(widgetURL));
+ assert.match(home,/data-discord-card/);
  const welcome=renderFixture('#discord-welcome');
- assert.match(welcome,/Accept the server invite/);
+ assert.match(welcome,/Join the Discord server below/);
  assert.match(welcome,/href="#dashboard">Continue to driver dashboard/);
  assert.match(renderFixture('#discord-welcome',{user:null}),/href="#login">Sign in to your driver account/);
  assert.match(renderFixture('#register',{user:null}),/After registering, you'll be taken to the Discord welcome page/);
  const csp=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8')).headers[0].headers.find(h=>h.key==='Content-Security-Policy').value;
- assert.match(csp,/frame-src https:\/\/discord\.com;/);
+ assert.match(csp,/connect-src [^;]+https:\/\/discord\.com;/);
+ assert.match(csp,/frame-src 'none';/);
  assert.match(csp,/frame-ancestors 'none';/);
 });
